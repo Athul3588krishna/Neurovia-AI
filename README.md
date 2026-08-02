@@ -1,0 +1,74 @@
+# Neurovia AI: Multimodal Mental Wellness Assessment and AI Counselling Platform
+
+> **IMPORTANT MEDICAL DISCLAIMER**:  
+> **Neurovia AI DOES NOT diagnose mental illness or provide medical psychiatric treatment.**  
+> This platform provides AI-assisted mental wellness self-assessment, emotional risk estimation, acoustic voice stress feedback, and supportive AI counselling. It is designed solely for informational and wellness self-awareness purposes. If you or someone you know is in crisis, please seek immediate help from a certified medical professional or contact emergency helplines.
+
+---
+
+## 🌟 Overview
+
+**Neurovia AI** is a production-grade, multimodal AI platform designed to evaluate emotional well-being using four complementary data streams:
+1. **Psychometric Behaviour Assessment**: Clinical self-report questionnaires (PHQ-9 / GAD-7 adapted).
+2. **Facial Emotion Recognition**: Real-time facial expression analysis and emotional valence tracking.
+3. **Voice Stress Analysis**: Acoustic speech signal analysis (pitch variance, jitter, shimmer, RMS energy).
+4. **AI Counselling Chat**: Empathetic, real-time streaming conversational assistance powered by Google Gemini LLM with safety guardrails.
+
+A centralized **Unified Severity Engine** fuses these modalities to calculate a composite Wellness Index score and categorize risk levels (Minimal, Mild, Moderate, Severe), providing actionable wellness recommendations and automated emergency crisis intervention protocols.
+
+---
+
+## 🛠️ Tech Stack
+
+### Frontend
+- **Framework**: React 18 + Vite
+- **Styling**: Tailwind CSS + Custom Glassmorphism UI
+- **Animations**: Framer Motion
+- **Routing**: React Router DOM (v6)
+- **Data Visualization**: Recharts
+- **Form Management**: React Hook Form
+- **Computer Vision**: face-api.js
+
+### Backend
+- **Framework**: FastAPI (Python 3.10+)
+- **Async Runtime**: Uvicorn
+- **Security**: JWT (OAuth2 with Password Bearer), Passlib (Bcrypt)
+- **Real-time Streaming**: Server-Sent Events (SSE)
+- **Database Driver**: Motor (Async MongoDB Driver)
+
+### Database
+- **Primary Database**: MongoDB Atlas / Local MongoDB
+
+### AI / ML & Signal Processing
+- **LLM**: Google Gemini API (`google-genai`)
+- **Computer Vision**: TensorFlow / Keras (CNN Facial Emotion Classifier)
+- **Acoustic Signal Processing**: Librosa, SoundFile, NumPy, SciPy
+- **Data Science**: Pandas, Scikit-learn
+
+---
+
+## 🏗️ Clean Architecture & Project Structure
+
+```
+Neurovia-AI/
+├── frontend/             # React 18 SPA UI with Tailwind CSS Glassmorphism
+├── backend/              # FastAPI Async Micro-service REST APIs & SSE endpoints
+│   ├── app/              # Clean Architecture (API, Core, Services, Repositories, Schemas)
+│   └── ml_models/        # Pre-trained ML weights & feature extractors
+└── README.md
+```
+
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+- Node.js (v18+) & npm
+- Python (v3.10+)
+- MongoDB (Local or MongoDB Atlas connection string)
+- Google Gemini API Key
+
+---
+
+## 📜 License
+This project is developed for educational and MCA Final Year Project research purposes.
