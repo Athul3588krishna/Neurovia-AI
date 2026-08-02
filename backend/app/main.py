@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.database import connect_to_mongo, close_mongo_connection
+from app.api.v1.api_router import api_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -30,6 +31,8 @@ app = FastAPI(
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     lifespan=lifespan
 )
+
+app.include_router(api_router, prefix=settings.API_V1_STR)
 
 # Set up CORS
 app.add_middleware(
