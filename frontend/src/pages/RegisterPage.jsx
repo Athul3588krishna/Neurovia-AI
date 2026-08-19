@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
-import { Brain, Lock, Mail, User, Phone, ShieldAlert, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Brain, Lock, Mail, User, ShieldAlert, ArrowRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 const RegisterPage = () => {

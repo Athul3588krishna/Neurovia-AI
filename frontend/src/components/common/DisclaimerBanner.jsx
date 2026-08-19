@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, X, Info } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import { MEDICAL_DISCLAIMER_TEXT } from '../../utils/constants';
 
 const DisclaimerBanner = () => {
