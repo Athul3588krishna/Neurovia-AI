@@ -19,10 +19,14 @@ async def submit_behavioral(
     body: BehavioralSubmitSchema,
     current_user: TokenData = Depends(get_current_user_token)
 ):
-    raw_score = body.score
-    if not raw_score and body.phq9_answers:
+    if body.phq9_answers:
         raw_score = sum(body.phq9_answers)
-    raw_score = raw_score or 8
+    elif body.gad7_answers:
+        raw_score = sum(body.gad7_answers)
+    elif body.score is not None:
+        raw_score = body.score
+    else:
+        raw_score = 0
 
     calc = severity_engine.calculate_behavioral_score(raw_score)
     saved_doc = await assessment_repo.save_assessment(
@@ -91,26 +95,28 @@ async def get_dashboard_summary(
     latest_beh = await assessment_repo.get_latest_by_modality(current_user.user_id, "behavioral")
     latest_fac = await assessment_repo.get_latest_by_modality(current_user.user_id, "facial")
     latest_voi = await assessment_repo.get_latest_by_modality(current_user.user_id, "voice")
+    latest_cha = await assessment_repo.get_latest_by_modality(current_user.user_id, "chat")
 
     beh_data = latest_beh["data"] if latest_beh else None
     fac_data = latest_fac["data"] if latest_fac else None
     voi_data = latest_voi["data"] if latest_voi else None
+    chat_sentiment = latest_cha["data"].get("sentiment_score") if latest_cha else None
 
     composite = severity_engine.compute_composite_wellness(
         behavioral=beh_data,
         facial=fac_data,
-        voice=voi_data
+        voice=voi_data,
+        chat_sentiment=chat_sentiment
     )
 
-    recent = [
-        {"date": "Mon", "score": composite["wellness_index"] + 4},
-        {"date": "Tue", "score": composite["wellness_index"] - 3},
-        {"date": "Wed", "score": composite["wellness_index"] + 1},
-        {"date": "Thu", "score": composite["wellness_index"] - 5},
-        {"date": "Fri", "score": composite["wellness_index"] + 6},
-        {"date": "Sat", "score": composite["wellness_index"]},
-        {"date": "Sun", "score": composite["wellness_index"]}
-    ]
+    history = await assessment_repo.get_user_history(current_user.user_id, limit=7)
+    recent = []
+    for item in reversed(history):
+        created_at = item.get("created_at")
+        date_label = created_at.strftime("%b %d") if hasattr(created_at, "strftime") else "Recent"
+        item_score = item.get("data", {}).get("normalized_wellness")
+        if item_score is not None:
+            recent.append({"date": date_label, "score": int(item_score), "modality": item.get("modality", "")})
 
     return DashboardSummarySchema(
         wellness_index=composite["wellness_index"],
@@ -118,7 +124,8 @@ async def get_dashboard_summary(
         risk_key=composite["risk_key"],
         last_updated=datetime.utcnow().strftime("%Y-%m-%d %H:%M"),
         recent_assessments=recent,
-        modality_breakdown=composite["modality_breakdown"]
+        modality_breakdown=composite["modality_breakdown"],
+        xai_breakdown=composite["xai_breakdown"]
     )
 
 @router.get("/xai-breakdown")
@@ -128,11 +135,13 @@ async def get_xai_breakdown(
     latest_beh = await assessment_repo.get_latest_by_modality(current_user.user_id, "behavioral")
     latest_fac = await assessment_repo.get_latest_by_modality(current_user.user_id, "facial")
     latest_voi = await assessment_repo.get_latest_by_modality(current_user.user_id, "voice")
+    latest_cha = await assessment_repo.get_latest_by_modality(current_user.user_id, "chat")
 
     composite = severity_engine.compute_composite_wellness(
         behavioral=latest_beh["data"] if latest_beh else None,
         facial=latest_fac["data"] if latest_fac else None,
-        voice=latest_voi["data"] if latest_voi else None
+        voice=latest_voi["data"] if latest_voi else None,
+        chat_sentiment=latest_cha["data"].get("sentiment_score") if latest_cha else None
     )
 
     return {

@@ -45,13 +45,17 @@ class DashboardSummarySchema(BaseModel):
     last_updated: str
     recent_assessments: List[Dict[str, Any]]
     modality_breakdown: Dict[str, Any]
+    xai_breakdown: Optional[Dict[str, float]] = None
 
 class ChatMessageSchema(BaseModel):
     message: str
     history: Optional[List[Dict[str, str]]] = Field(default=[])
+    language: Optional[str] = Field(default="malayalam")
 
 class ChatResponseSchema(BaseModel):
     reply: str
     sentiment: str
+    sentiment_score: Optional[float] = None
     risk_flag: bool
     cbt_distortion: Optional[str] = None
+    emergency_contact: Optional[Dict[str, Any]] = None

@@ -105,16 +105,41 @@ class UnifiedSeverityEngine:
         behavioral: Optional[Dict[str, Any]] = None,
         facial: Optional[Dict[str, Any]] = None,
         voice: Optional[Dict[str, Any]] = None,
-        chat_sentiment: float = 0.75 # 0.0 to 1.0
+        chat_sentiment: Optional[float] = None # 0.0 to 1.0 when assessed
     ) -> Dict[str, Any]:
-        
-        b_well = behavioral.get("normalized_wellness", 75) if behavioral else 75
-        f_well = facial.get("normalized_wellness", 80) if facial else 80
-        v_well = voice.get("normalized_wellness", 75) if voice else 75
-        c_well = int(chat_sentiment * 100)
+        modality_scores: Dict[str, tuple[int, float]] = {}
 
-        # Weighted calculation: 35% behavioral, 25% facial, 25% voice, 15% chat
-        composite = int(b_well * 0.35 + f_well * 0.25 + v_well * 0.25 + c_well * 0.15)
+        if behavioral is not None and "normalized_wellness" in behavioral:
+            modality_scores["behavioral"] = (int(behavioral["normalized_wellness"]), 0.35)
+        if facial is not None and "normalized_wellness" in facial:
+            modality_scores["facial"] = (int(facial["normalized_wellness"]), 0.25)
+        if voice is not None and "normalized_wellness" in voice:
+            modality_scores["voice"] = (int(voice["normalized_wellness"]), 0.25)
+        if chat_sentiment is not None:
+            c_well = max(0, min(100, int(chat_sentiment * 100)))
+            modality_scores["chat"] = (c_well, 0.15)
+
+        if not modality_scores:
+            return {
+                "wellness_index": 0,
+                "risk_level": "Not Assessed Yet",
+                "risk_key": "NONE",
+                "modality_breakdown": {
+                    "behavioral": {"score": None, "label": "Not Assessed"},
+                    "facial": {"score": None, "label": "Not Assessed"},
+                    "voice": {"score": None, "label": "Not Assessed"},
+                    "chat": {"score": None, "label": "Not Assessed"},
+                },
+                "xai_breakdown": {
+                    "behavioral_impact": 0.0,
+                    "facial_impact": 0.0,
+                    "voice_impact": 0.0,
+                    "chat_impact": 0.0,
+                },
+            }
+
+        total_weight = sum(weight for _, weight in modality_scores.values())
+        composite = int(sum(score * (weight / total_weight) for score, weight in modality_scores.values()))
         composite = max(0, min(100, composite))
 
         if composite >= 80:
@@ -130,26 +155,49 @@ class UnifiedSeverityEngine:
             risk_level = "Severe Risk"
             risk_key = "SEVERE"
 
-        # Explainable AI (XAI) Attribution Breakdown
-        total_distress_impact = (100 - b_well) * 0.35 + (100 - f_well) * 0.25 + (100 - v_well) * 0.25 + (100 - c_well) * 0.15
-        if total_distress_impact == 0:
-            total_distress_impact = 1.0
+        # Explainable AI (XAI) Attribution Breakdown across assessed modalities
+        weighted_distress = {
+            name: (100 - score) * (weight / total_weight)
+            for name, (score, weight) in modality_scores.items()
+        }
+        total_distress_impact = sum(weighted_distress.values()) or 1.0
 
         xai_breakdown = {
-            "behavioral_impact": round(((100 - b_well) * 0.35 / total_distress_impact) * 100, 1),
-            "facial_impact": round(((100 - f_well) * 0.25 / total_distress_impact) * 100, 1),
-            "voice_impact": round(((100 - v_well) * 0.25 / total_distress_impact) * 100, 1),
-            "chat_impact": round(((100 - c_well) * 0.15 / total_distress_impact) * 100, 1),
+            "behavioral_impact": round((weighted_distress.get("behavioral", 0.0) / total_distress_impact) * 100, 1),
+            "facial_impact": round((weighted_distress.get("facial", 0.0) / total_distress_impact) * 100, 1),
+            "voice_impact": round((weighted_distress.get("voice", 0.0) / total_distress_impact) * 100, 1),
+            "chat_impact": round((weighted_distress.get("chat", 0.0) / total_distress_impact) * 100, 1),
         }
+
+        chat_score = modality_scores["chat"][0] if "chat" in modality_scores else None
+        chat_label = (
+            "Crisis" if chat_score is not None and chat_score < 30
+            else "Distressed" if chat_score is not None and chat_score < 60
+            else "Supportive" if chat_score is not None
+            else "Not Assessed"
+        )
 
         return {
             "wellness_index": composite,
             "risk_level": risk_level,
             "risk_key": risk_key,
             "modality_breakdown": {
-                "behavioral": {"score": b_well, "label": behavioral.get("severity", "Mild") if behavioral else "Mild"},
-                "facial": {"score": f_well, "label": facial.get("dominant_emotion", "Neutral").capitalize() if facial else "Positive"},
-                "voice": {"score": v_well, "label": voice.get("status", "Normal") if voice else "Normal"}
+                "behavioral": {
+                    "score": modality_scores["behavioral"][0] if "behavioral" in modality_scores else None,
+                    "label": behavioral.get("severity", "Not Assessed") if behavioral else "Not Assessed",
+                },
+                "facial": {
+                    "score": modality_scores["facial"][0] if "facial" in modality_scores else None,
+                    "label": facial.get("dominant_emotion", "Neutral").capitalize() if facial else "Not Assessed",
+                },
+                "voice": {
+                    "score": modality_scores["voice"][0] if "voice" in modality_scores else None,
+                    "label": voice.get("status", "Normal") if voice else "Not Assessed",
+                },
+                "chat": {
+                    "score": chat_score,
+                    "label": chat_label,
+                },
             },
             "xai_breakdown": xai_breakdown
         }
