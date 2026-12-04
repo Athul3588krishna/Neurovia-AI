@@ -13,8 +13,10 @@ export const CRISIS_HELPLINES = [
 ];
 
 export const SEVERITY_LEVELS = {
+  NONE: { label: "Not Assessed Yet", color: "#64748B", bg: "bg-slate-500/10 text-slate-300 border-slate-500/20" },
   MINIMAL: { label: "Minimal Risk", color: "#10B981", bg: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" },
   MILD: { label: "Mild Distress", color: "#06B6D4", bg: "bg-cyan-500/10 text-cyan-400 border-cyan-500/20" },
   MODERATE: { label: "Moderate Risk", color: "#F59E0B", bg: "bg-amber-500/10 text-amber-400 border-amber-500/20" },
   HIGH: { label: "Severe Distress / High Risk", color: "#EF4444", bg: "bg-rose-500/10 text-rose-400 border-rose-500/20" },
+  SEVERE: { label: "Severe Distress / High Risk", color: "#EF4444", bg: "bg-rose-500/10 text-rose-400 border-rose-500/20" },
 };

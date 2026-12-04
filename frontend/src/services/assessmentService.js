@@ -9,7 +9,7 @@ export const assessmentService = {
     } catch (error) {
       // Fallback local mock structure for demo/offline resilience
       console.warn("API unavailable, returning local result mock", error);
-      const score = assessmentData.score || 8;
+      const score = assessmentData.score ?? 8;
       let severity = 'MINIMAL';
       if (score >= 15) severity = 'HIGH';
       else if (score >= 10) severity = 'MODERATE';
@@ -95,14 +95,16 @@ export const assessmentService = {
   },
 
   // Send message to AI Counselling chat
-  async sendChatMessage(message, conversationHistory = []) {
+  async sendChatMessage(message, conversationHistory = [], language = 'malayalam') {
     try {
-      const response = await api.post('/chat/counsellor', { message, history: conversationHistory });
+      const response = await api.post('/chat/counsellor', { message, history: conversationHistory, language });
       return response.data;
     } catch (error) {
       console.warn("Chat API error, generating supportive AI response", error);
       return {
-        reply: "I hear you, and it's completely valid to feel this way. Remember to take a deep, slow breath. What is one small thing that would bring you comfort right now?",
+        reply: language === 'malayalam'
+          ? "നിങ്ങളുടെ വികാരങ്ങൾ ഞാൻ മനസ്സിലാക്കുന്നു. ദയവായി ഒരു നിമിഷം ദീർഘശ്വാസം എടുക്കൂ. ഇപ്പോൾ നിങ്ങൾക്ക് ആശ്വാസം നൽകുന്ന ഒരു ചെറിയ കാര്യം എന്താണ്?"
+          : "I hear you, and it's completely valid to feel this way. Remember to take a deep, slow breath. What is one small thing that would bring you comfort right now?",
         sentiment: "empathetic",
         risk_flag: false
       };

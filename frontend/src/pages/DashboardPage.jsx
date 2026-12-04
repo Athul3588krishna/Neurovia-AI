@@ -37,7 +37,8 @@ const DashboardPage = ({ onOpenDisclaimer }) => {
     loadDashboard();
   }, []);
 
-  const riskInfo = SEVERITY_LEVELS[data?.risk_key || 'MILD'] || SEVERITY_LEVELS.MILD;
+  const riskInfo = SEVERITY_LEVELS[data?.risk_key || 'NONE'] || SEVERITY_LEVELS.NONE;
+  const wellnessIndex = data?.wellness_index ?? 0;
 
   if (loading) {
     return (
@@ -111,14 +112,14 @@ const DashboardPage = ({ onOpenDisclaimer }) => {
                     stroke={riskInfo.color}
                     strokeWidth="10"
                     strokeDasharray={364}
-                    strokeDashoffset={364 - (364 * (data?.wellness_index || 78)) / 100}
+                    strokeDashoffset={364 - (364 * wellnessIndex) / 100}
                     strokeLinecap="round"
                     fill="transparent"
                     className="transition-all duration-1000 ease-out"
                   />
                 </svg>
                 <div className="absolute flex flex-col items-center justify-center">
-                  <span className="text-3xl font-bold text-white font-mono">{data?.wellness_index || 78}</span>
+                  <span className="text-3xl font-bold text-white font-mono">{data?.risk_key === 'NONE' ? '--' : wellnessIndex}</span>
                   <span className="text-[10px] text-slate-400 uppercase">/ 100 Index</span>
                 </div>
               </div>
@@ -179,15 +180,21 @@ const DashboardPage = ({ onOpenDisclaimer }) => {
           <div className="grid grid-cols-3 gap-3 pt-4 border-t border-white/5 text-center">
             <div className="bg-slate-950/40 p-2 rounded-xl border border-white/5">
               <span className="text-[10px] text-slate-400 block">Psychometric</span>
-              <span className="text-xs font-semibold text-slate-200">{data?.modality_breakdown?.behavioral?.score || 76}/100</span>
+              <span className="text-xs font-semibold text-slate-200">
+                {data?.modality_breakdown?.behavioral?.score != null ? `${data.modality_breakdown.behavioral.score}/100` : 'Not Assessed'}
+              </span>
             </div>
             <div className="bg-slate-950/40 p-2 rounded-xl border border-white/5">
               <span className="text-[10px] text-slate-400 block">Facial Valence</span>
-              <span className="text-xs font-semibold text-cyan-300">{data?.modality_breakdown?.facial?.score || 85}/100</span>
+              <span className="text-xs font-semibold text-cyan-300">
+                {data?.modality_breakdown?.facial?.score != null ? `${data.modality_breakdown.facial.score}/100` : 'Not Assessed'}
+              </span>
             </div>
             <div className="bg-slate-950/40 p-2 rounded-xl border border-white/5">
               <span className="text-[10px] text-slate-400 block">Voice Stress</span>
-              <span className="text-xs font-semibold text-indigo-300">{data?.modality_breakdown?.voice?.score || 74}/100</span>
+              <span className="text-xs font-semibold text-indigo-300">
+                {data?.modality_breakdown?.voice?.score != null ? `${data.modality_breakdown.voice.score}/100` : 'Not Assessed'}
+              </span>
             </div>
           </div>
         </div>
@@ -274,6 +281,11 @@ const DashboardPage = ({ onOpenDisclaimer }) => {
             <p className="text-xs text-slate-300 mt-0.5">
               Neurovia AI is an informational tool. If you or someone you know is in severe distress or experiencing thoughts of self-harm, please connect with certified crisis helplines immediately.
             </p>
+            {user?.emergency_contact?.name && user?.emergency_contact?.phone && (
+              <p className="text-xs text-rose-300 font-medium mt-1.5">
+                Saved Emergency Contact: {user.emergency_contact.name} ({user.emergency_contact.relationship || 'Contact'}) — {user.emergency_contact.phone}
+              </p>
+            )}
           </div>
         </div>
 
