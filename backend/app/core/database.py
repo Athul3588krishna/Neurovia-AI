@@ -28,6 +28,10 @@ async def connect_to_mongo():
         logger.info(f"Connected to MongoDB database: {settings.MONGODB_DB_NAME}")
     except Exception as e:
         logger.warning(f"MongoDB connection deferred or failed: {str(e)}. Application running in fallback mode.")
+        if db_manager.client:
+            db_manager.client.close()
+        db_manager.client = None
+        db_manager.db = None
 
 async def close_mongo_connection():
     logger.info("Closing MongoDB connection...")

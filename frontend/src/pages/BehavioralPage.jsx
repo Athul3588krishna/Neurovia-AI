@@ -61,7 +61,7 @@ const BehavioralPage = () => {
     try {
       const response = await assessmentService.submitBehavioral({
         score: totalScore,
-        answers: answers
+        phq9_answers: answers
       });
       setResult(response);
     } catch (err) {

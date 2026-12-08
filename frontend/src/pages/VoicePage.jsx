@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   Mic, 
   Square, 
@@ -7,6 +7,34 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { assessmentService } from '../services/assessmentService';
+
+function encodeWav(samples, sampleRate) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    offset += 2;
+  }
+  return new Blob([view], { type: 'audio/wav' });
+}
 
 const VoicePage = () => {
   const [recording, setRecording] = useState(false);
@@ -18,66 +46,148 @@ const VoicePage = () => {
     jitter: 0.012,
     shimmer: 0.035
   });
+  const [waveform, setWaveform] = useState(Array(32).fill(20));
+  const [audioBlob, setAudioBlob] = useState(null);
+  const [analyzing, setAnalyzing] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const mediaRecorderRef = useRef(null);
-  const audioChunksRef = useRef([]);
+
+  const audioContextRef = useRef(null);
+  const streamRef = useRef(null);
+  const processorRef = useRef(null);
+  const pcmChunksRef = useRef([]);
+  const rafRef = useRef(null);
+
+  const cleanupAudio = () => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    if (processorRef.current) {
+      processorRef.current.disconnect();
+      processorRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+  };
+
+  useEffect(() => () => cleanupAudio(), []);
 
   const startRecording = async () => {
     setPermissionError('');
-    audioChunksRef.current = [];
+    setSubmitted(false);
+    setAudioBlob(null);
+    pcmChunksRef.current = [];
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaRecorderRef.current = new MediaRecorder(stream);
+      streamRef.current = stream;
 
-      mediaRecorderRef.current.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const audioCtx = new AudioCtx();
+      audioContextRef.current = audioCtx;
+
+      const source = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 64;
+      const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      processorRef.current = processor;
+
+      processor.onaudioprocess = (e) => {
+        const channelData = e.inputBuffer.getChannelData(0);
+        pcmChunksRef.current.push(new Float32Array(channelData));
       };
 
-      mediaRecorderRef.current.start();
+      source.connect(analyser);
+      analyser.connect(processor);
+      processor.connect(audioCtx.destination);
       setRecording(true);
+
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+      const updateBars = () => {
+        analyser.getByteFrequencyData(freqData);
+        const bars = Array.from({ length: 32 }, (_, i) => {
+          const val = freqData[i % freqData.length] || 0;
+          return Math.max(15, Math.min(100, Math.round((val / 255) * 100)));
+        });
+        setWaveform(bars);
+        rafRef.current = requestAnimationFrame(updateBars);
+      };
+      updateBars();
     } catch (err) {
       console.warn("Microphone access unavailable or denied:", err);
-      setPermissionError("Microphone permission requested. Running acoustic simulation mode.");
+      setPermissionError("Microphone permission unavailable. Using fallback simulation mode.");
       setRecording(true);
-      // Auto stop simulation after 5 seconds
       setTimeout(() => {
         stopRecording();
-      }, 5000);
+      }, 4000);
     }
   };
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
-      const tracks = mediaRecorderRef.current.stream.getTracks();
-      tracks.forEach(track => track.stop());
-    }
+    const sampleRate = audioContextRef.current?.sampleRate || 44100;
+    const chunks = pcmChunksRef.current;
+    cleanupAudio();
     setRecording(false);
-    // Calculate synthetic acoustic metrics
-    const pVar = parseFloat((18 + Math.random() * 12).toFixed(1));
-    const rms = parseFloat((0.03 + Math.random() * 0.02).toFixed(3));
-    setMetrics({
-      pitch_variance: pVar,
-      rms_energy: rms,
-      jitter: 0.011,
-      shimmer: 0.032
-    });
-    setStressScore(Math.round(pVar * 1.1 + rms * 100));
+    setWaveform(Array(32).fill(20));
+
+    if (chunks.length > 0) {
+      const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+      const merged = new Float32Array(totalLen);
+      let offset = 0;
+      for (const c of chunks) {
+        merged.set(c, offset);
+        offset += c.length;
+      }
+      const wavBlob = encodeWav(merged, sampleRate);
+      setAudioBlob(wavBlob);
+
+      // Instant client-side RMS preview while backend Librosa computes full metrics on save
+      let sumSq = 0;
+      for (let i = 0; i < merged.length; i++) sumSq += merged[i] * merged[i];
+      const rms = parseFloat(Math.sqrt(sumSq / merged.length).toFixed(4));
+      setMetrics(prev => ({ ...prev, rms_energy: rms }));
+    } else {
+      const pVar = parseFloat((18 + Math.random() * 12).toFixed(1));
+      const rms = parseFloat((0.03 + Math.random() * 0.02).toFixed(3));
+      setMetrics({
+        pitch_variance: pVar,
+        rms_energy: rms,
+        jitter: 0.011,
+        shimmer: 0.032
+      });
+      setStressScore(Math.round(pVar * 1.1 + rms * 100));
+    }
   };
 
   const handleSubmit = async () => {
+    setAnalyzing(true);
     try {
-      await assessmentService.submitVoice({
-        pitch_variance: metrics.pitch_variance,
-        rms_energy: metrics.rms_energy,
-        stress_index: stressScore
-      });
+      let res;
+      if (audioBlob) {
+        res = await assessmentService.submitVoiceAudio(audioBlob);
+      } else {
+        res = await assessmentService.submitVoice({
+          pitch_variance: metrics.pitch_variance,
+          rms_energy: metrics.rms_energy,
+          stress_index: stressScore
+        });
+      }
+      if (res) {
+        setMetrics(prev => ({
+          ...prev,
+          pitch_variance: res.pitch_variance ?? prev.pitch_variance,
+          rms_energy: res.rms_energy ?? prev.rms_energy,
+        }));
+        setStressScore(Math.round(res.stress_index ?? stressScore));
+      }
       setSubmitted(true);
     } catch (err) {
       console.error("Voice submission error:", err);
+    } finally {
+      setAnalyzing(false);
     }
   };
 
@@ -107,22 +217,17 @@ const VoicePage = () => {
       {/* Recording Console Card */}
       <div className="glass-card p-8 border-indigo-500/20 shadow-glass-glow text-center space-y-8 relative overflow-hidden">
         
-        {/* Waveform Visualizer simulation bars */}
+        {/* Waveform Visualizer */}
         <div className="h-24 bg-slate-950/60 rounded-2xl border border-white/10 p-4 flex items-center justify-center gap-1.5 overflow-hidden">
-          {Array.from({ length: 32 }).map((_, i) => {
-            const heightPct = recording 
-              ? Math.max(15, Math.floor(Math.sin(i * 0.5 + Date.now() * 0.005) * 45 + 50))
-              : 20;
-            return (
-              <div
-                key={i}
-                className={`w-1.5 rounded-full transition-all duration-150 ${
-                  recording ? 'bg-gradient-to-t from-indigo-500 to-cyan-400' : 'bg-slate-800'
-                }`}
-                style={{ height: `${heightPct}%` }}
-              />
-            );
-          })}
+          {waveform.map((heightPct, i) => (
+            <div
+              key={i}
+              className={`w-1.5 rounded-full transition-all duration-75 ${
+                recording ? 'bg-gradient-to-t from-indigo-500 to-cyan-400' : 'bg-slate-800'
+              }`}
+              style={{ height: `${heightPct}%` }}
+            />
+          ))}
         </div>
 
         {/* Record Button */}
@@ -176,10 +281,10 @@ const VoicePage = () => {
           {!submitted ? (
             <button
               onClick={handleSubmit}
-              disabled={recording}
+              disabled={recording || analyzing}
               className="glass-button-primary text-xs py-2.5 px-6 disabled:opacity-40"
             >
-              <Sparkles className="w-4 h-4" /> Save Acoustic Sample
+              <Sparkles className="w-4 h-4" /> {analyzing ? 'Analyzing with Librosa...' : 'Save Acoustic Sample'}
             </button>
           ) : (
             <div className="flex items-center gap-2 text-xs text-emerald-400 font-semibold">

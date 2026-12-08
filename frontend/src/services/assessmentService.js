@@ -46,7 +46,7 @@ export const assessmentService = {
     }
   },
 
-  // Voice stress assessment submission
+  // Voice stress assessment submission (JSON fallback)
   async submitVoice(voiceData) {
     try {
       const response = await api.post('/assessment/voice', voiceData);
@@ -62,6 +62,16 @@ export const assessmentService = {
         timestamp: new Date().toISOString()
       };
     }
+  },
+
+  // Upload raw WAV audio for Librosa + NumPy voice stress analysis
+  async submitVoiceAudio(audioBlob) {
+    const formData = new FormData();
+    formData.append('file', audioBlob, 'voice_sample.wav');
+    const response = await api.post('/assessment/voice/analyze', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data;
   },
 
   // Fetch composite wellness dashboard summary

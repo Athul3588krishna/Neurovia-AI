@@ -27,7 +27,7 @@ CBT_DISTORTION_PATTERNS = {
     "Overgeneralization": ["this always happens", "i never get anything right", "every single time", "all people are", "eppozhum ingane"]
 }
 
-GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]
+GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"]
 
 
 def detect_language(text: str) -> str:
@@ -152,7 +152,7 @@ class ChatService:
                         config=types.GenerateContentConfig(
                             system_instruction=system_instructions,
                             temperature=0.7,
-                            max_output_tokens=300,
+                            max_output_tokens=1024,
                         ),
                     )
                     if response and response.text:

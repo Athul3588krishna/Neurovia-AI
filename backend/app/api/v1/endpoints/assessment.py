@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from typing import Dict, Any
 from datetime import datetime
 
@@ -10,6 +10,7 @@ from app.models.schemas.assessment import (
 )
 from app.core.security import get_current_user_token, TokenData
 from app.services.severity_engine import severity_engine
+from app.services.voice_analyzer import voice_analyzer
 from app.db.repositories.assessment_repository import assessment_repo
 
 router = APIRouter()
@@ -73,6 +74,38 @@ async def submit_voice(
         rms_energy=body.rms_energy,
         stress_index=body.stress_index
     )
+    saved_doc = await assessment_repo.save_assessment(
+        user_id=current_user.user_id,
+        modality="voice",
+        data=calc
+    )
+
+    return VoiceResponseSchema(
+        id=saved_doc["_id"],
+        pitch_variance=calc["pitch_variance"],
+        rms_energy=calc["rms_energy"],
+        stress_index=calc["stress_index"],
+        status=calc["status"],
+        timestamp=datetime.utcnow().isoformat()
+    )
+
+@router.post("/voice/analyze", response_model=VoiceResponseSchema)
+async def analyze_voice_audio(
+    file: UploadFile = File(...),
+    current_user: TokenData = Depends(get_current_user_token)
+):
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty audio file")
+
+    features = voice_analyzer.analyze_audio(audio_bytes)
+    calc = severity_engine.calculate_voice_stress(
+        pitch_variance=features["pitch_variance"],
+        rms_energy=features["rms_energy"],
+    )
+    calc["jitter"] = features["jitter"]
+    calc["shimmer"] = features["shimmer"]
+
     saved_doc = await assessment_repo.save_assessment(
         user_id=current_user.user_id,
         modality="voice",

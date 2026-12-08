@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import * as faceapi from 'face-api.js';
 import { 
   Camera, 
   Video, 
@@ -15,10 +16,12 @@ import { assessmentService } from '../services/assessmentService';
 
 const FacialPage = () => {
   const videoRef = useRef(null);
+  const modelsLoadedRef = useRef(false);
 
   const [streamActive, setStreamActive] = useState(false);
   const [permissionError, setPermissionError] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
+  const [usingSimulation, setUsingSimulation] = useState(false);
   const [emotions, setEmotions] = useState({
     happy: 0.62,
     neutral: 0.28,
@@ -29,22 +32,35 @@ const FacialPage = () => {
   const [valence, setValence] = useState(0.75);
   const [submitted, setSubmitted] = useState(false);
 
-  // Start Video Stream
+  const loadModels = async () => {
+    if (modelsLoadedRef.current) return;
+    await Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri('/models'),
+      faceapi.nets.faceExpressionNet.loadFromUri('/models'),
+    ]);
+    modelsLoadedRef.current = true;
+  };
+
+  // Start Video Stream + face-api.js detection
   const startCamera = async () => {
     setPermissionError('');
+    setSubmitted(false);
     try {
+      await loadModels();
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        videoRef.current.play();
+        await videoRef.current.play();
       }
+      setUsingSimulation(false);
       setStreamActive(true);
-      startEmotionSimulation();
+      setAnalyzing(true);
     } catch (err) {
-      console.warn("Webcam access denied or unavailable:", err);
-      setPermissionError("Webcam access permission requested or camera not detected. Running high-precision simulated facial landmark extraction mode.");
-      setStreamActive(true); // Enable preview mode with landmark simulation canvas
-      startEmotionSimulation();
+      console.warn("Webcam or face-api model error:", err);
+      setPermissionError("Webcam access unavailable. Running simulated facial landmark mode.");
+      setUsingSimulation(true);
+      setStreamActive(true);
+      setAnalyzing(true);
     }
   };
 
@@ -56,32 +72,50 @@ const FacialPage = () => {
       videoRef.current.srcObject = null;
     }
     setStreamActive(false);
-  };
-
-  // Simulate dynamic emotion detection pulses
-  const startEmotionSimulation = () => {
-    setAnalyzing(true);
+    setAnalyzing(false);
   };
 
   useEffect(() => {
     let interval;
     if (analyzing) {
-      interval = setInterval(() => {
-        const happyVal = Math.min(0.95, Math.max(0.2, 0.6 + (Math.random() * 0.15 - 0.075)));
-        const neutralVal = Math.min(0.6, Math.max(0.1, 0.3 + (Math.random() * 0.1 - 0.05)));
-        const sadVal = parseFloat((1 - happyVal - neutralVal).toFixed(2));
-        setEmotions({
-          happy: parseFloat(happyVal.toFixed(2)),
-          neutral: parseFloat(neutralVal.toFixed(2)),
-          sad: Math.max(0, sadVal),
-          anxious: 0.04,
-          angry: 0.01
-        });
-        setValence(parseFloat((happyVal * 0.8 + neutralVal * 0.4).toFixed(2)));
-      }, 1500);
+      interval = setInterval(async () => {
+        if (!usingSimulation && videoRef.current && videoRef.current.readyState === 4) {
+          try {
+            const detection = await faceapi
+              .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions())
+              .withFaceExpressions();
+
+            if (detection && detection.expressions) {
+              const exp = detection.expressions;
+              const happy = parseFloat((exp.happy || 0).toFixed(2));
+              const neutral = parseFloat((exp.neutral || 0).toFixed(2));
+              const sad = parseFloat((exp.sad || 0).toFixed(2));
+              const anxious = parseFloat(Math.min(1, (exp.fearful || 0) + (exp.surprised || 0) * 0.5).toFixed(2));
+              const angry = parseFloat((exp.angry || 0).toFixed(2));
+              setEmotions({ happy, neutral, sad, anxious, angry });
+              const v = Math.max(0, Math.min(1, happy * 1.0 + neutral * 0.7 - (sad * 0.8 + anxious * 0.9 + angry * 0.7)));
+              setValence(parseFloat(v.toFixed(2)));
+            }
+          } catch (err) {
+            console.warn("face-api detection frame skipped:", err);
+          }
+        } else if (usingSimulation) {
+          const happyVal = Math.min(0.95, Math.max(0.2, 0.6 + (Math.random() * 0.15 - 0.075)));
+          const neutralVal = Math.min(0.6, Math.max(0.1, 0.3 + (Math.random() * 0.1 - 0.05)));
+          const sadVal = parseFloat((1 - happyVal - neutralVal).toFixed(2));
+          setEmotions({
+            happy: parseFloat(happyVal.toFixed(2)),
+            neutral: parseFloat(neutralVal.toFixed(2)),
+            sad: Math.max(0, sadVal),
+            anxious: 0.04,
+            angry: 0.01
+          });
+          setValence(parseFloat((happyVal * 0.8 + neutralVal * 0.4).toFixed(2)));
+        }
+      }, usingSimulation ? 1500 : 700);
     }
     return () => clearInterval(interval);
-  }, [analyzing]);
+  }, [analyzing, usingSimulation]);
 
   useEffect(() => {
     return () => {
@@ -91,9 +125,13 @@ const FacialPage = () => {
 
   const handleSubmitAssessment = async () => {
     try {
+      const dominantEmotion = Object.entries(emotions).reduce(
+        (best, curr) => (curr[1] > best[1] ? curr : best),
+        ['neutral', 0]
+      )[0];
       await assessmentService.submitFacial({
         emotions,
-        dominant_emotion: 'happy',
+        dominant_emotion: dominantEmotion,
         valence_score: valence
       });
       setSubmitted(true);
