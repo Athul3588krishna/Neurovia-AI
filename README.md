@@ -18,22 +18,31 @@ A centralized **Unified Severity Engine** fuses these modalities to calculate a 
 
 ---
 
+## 📸 Screenshots
+
+### Landing Page
+![Neurovia AI Landing Page](docs/screenshots/landing.png)
+
+### Login Page
+![Neurovia AI Login Page](docs/screenshots/login.png)
+
+---
+
 ## 🛠️ Tech Stack
 
 ### Frontend
-- **Framework**: React 18 + Vite
+- **Framework**: React 19 + Vite
 - **Styling**: Tailwind CSS + Custom Glassmorphism UI
 - **Animations**: Framer Motion
-- **Routing**: React Router DOM (v6)
+- **Routing**: React Router DOM (v7)
 - **Data Visualization**: Recharts
 - **Form Management**: React Hook Form
-- **Computer Vision**: face-api.js
+- **Computer Vision**: face-api.js (TinyFaceDetector + FaceExpressionNet)
 
 ### Backend
-- **Framework**: FastAPI (Python 3.10+)
+- **Framework**: FastAPI (Python 3.11+)
 - **Async Runtime**: Uvicorn
-- **Security**: JWT (OAuth2 with Password Bearer), Passlib (Bcrypt)
-- **Real-time Streaming**: Server-Sent Events (SSE)
+- **Security**: JWT (OAuth2 with Password Bearer), Bcrypt
 - **Database Driver**: Motor (Async MongoDB Driver)
 
 ### Database
@@ -41,9 +50,7 @@ A centralized **Unified Severity Engine** fuses these modalities to calculate a 
 
 ### AI / ML & Signal Processing
 - **LLM**: Google Gemini API (`google-genai`)
-- **Computer Vision**: TensorFlow / Keras (CNN Facial Emotion Classifier)
-- **Acoustic Signal Processing**: Librosa, SoundFile, NumPy, SciPy
-- **Data Science**: Pandas, Scikit-learn
+- **Acoustic Signal Processing**: NumPy, SoundFile
 
 ---
 
