@@ -26,6 +26,18 @@ A centralized **Unified Severity Engine** fuses these modalities to calculate a 
 ### Login Page
 ![Neurovia AI Login Page](docs/screenshots/login.png)
 
+### Wellness Intelligence Dashboard
+![Neurovia AI Dashboard](docs/screenshots/dashboard.png)
+
+### AI Counsellor Chat (Malayalam & English)
+![Neurovia AI Counsellor Chat](docs/screenshots/chat.png)
+
+### Psychometric Behavioral Assessment
+![Neurovia AI Behavioral Assessment](docs/screenshots/behavioral.png)
+
+### Assessment Result & Recommendations
+![Neurovia AI Assessment Report](docs/screenshots/behavioral_report.png)
+
 ---
 
 ## 🛠️ Tech Stack
